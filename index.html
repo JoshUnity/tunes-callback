@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Tunes · Spotify sign-in</title>
+    <!--
+      The page Spotify returns to after "Sign in with Spotify" in Tunes. It holds no secret and sends nothing anywhere.
+      It returns the code to the Tunes page that started the sign-in when that page is the app or a local dev page;
+      otherwise (Spotify opened in Safari) it shows the code to copy back into Tunes. The code is useless without
+      the PKCE verifier, which never leaves the phone that started the sign-in.
+    -->
+    <style>
+      :root { --tc-1st: #232323; --tc-2nd: #7b7b7b; --tc-red: #ff453a; --bc-1st: #fff; --bc-3rd: #eee; --bc-hi: #232323; --hover-black: #3a3a3a; --radius: 6px; --focus: #232323; }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px 12px; background: var(--bc-3rd); color: var(--tc-1st); font: 300 15px/1.4 -apple-system, BlinkMacSystemFont, sans-serif; }
+      main { width: 100%; max-width: 440px; padding: 16px; background: var(--bc-1st); border-radius: var(--radius); display: grid; gap: 12px; }
+      h1 { margin: 0; font-size: 20px; font-weight: 400; letter-spacing: -0.6px; }
+      p { margin: 0; color: var(--tc-2nd); font-size: 13px; font-weight: 400; }
+      .error { color: var(--tc-red); }
+      code { display: block; padding: 10px 12px; background: #f6f6f6; border-radius: 4px; font: 400 13px/1.35 ui-monospace, Menlo, monospace; word-break: break-all; color: var(--tc-1st); user-select: all; }
+      button { min-height: 48px; border: 0; border-radius: var(--radius); background: var(--bc-hi); color: #fff; font: inherit; font-weight: 400; cursor: pointer; transition: background-color .15s ease, transform .12s ease; }
+      @media (hover: hover) { button:hover { background: var(--hover-black); } }
+      button:active { transform: scale(.97); }
+      button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+      [hidden] { display: none !important; }
+      @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+    </style>
+  </head>
+  <body>
+    <main aria-live="polite">
+      <h1 id="title">Returning to Tunes…</h1>
+      <p id="note"></p>
+      <code id="code" hidden></code>
+      <button id="copy" type="button" hidden>Copy code</button>
+    </main>
+    <script>
+      (function () {
+        var q = new URLSearchParams(location.search);
+        var code = q.get("code");
+        var state = q.get("state") || "";
+        var error = q.get("error");
+        var title = document.getElementById("title");
+        var note = document.getElementById("note");
+        var box = document.getElementById("code");
+        var copy = document.getElementById("copy");
+        // Clear the code from the address bar and history.
+        history.replaceState(null, "", location.pathname);
+        if (error || !code) {
+          title.textContent = "Spotify sign-in did not finish";
+          note.textContent = error === "access_denied" ? "You pressed Cancel. Go back to Tunes and try again." : "Go back to Tunes and tap Sign in with Spotify again.";
+          note.className = "error";
+          return;
+        }
+        function returnUrl() {
+          try {
+            var json = JSON.parse(atob(state.replace(/-/g, "+").replace(/_/g, "/")));
+            var url = new URL(json.r);
+            var web = url.protocol === "http:" || url.protocol === "https:";
+            var local = /^(127\.0\.0\.1|localhost|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|[a-z0-9-]+\.local)$/i.test(url.hostname);
+            var unsafe = ["javascript:", "data:", "blob:", "vbscript:"].indexOf(url.protocol) >= 0;
+            return !unsafe && (!web || local) ? url : null;
+          } catch (e) {
+            return null;
+          }
+        }
+        function showCode() {
+          title.textContent = "Copy this code into Tunes";
+          note.textContent = "Open Tunes in the Even app, paste the code and tap Finish. Do it soon: the code runs out.";
+          box.textContent = code;
+          box.hidden = false;
+          copy.hidden = false;
+        }
+        copy.addEventListener("click", function () {
+          navigator.clipboard.writeText(code).then(
+            function () { copy.textContent = "Copied"; },
+            function () { copy.textContent = "Select the code above and copy it"; },
+          );
+        });
+        var back = returnUrl();
+        if (back) {
+          back.searchParams.set("code", code);
+          back.searchParams.set("state", state);
+          location.replace(back.toString());
+          // If the app does not take it, show the code after a moment.
+          setTimeout(showCode, 2000);
+        } else {
+          showCode();
+        }
+      })();
+    </script>
+  </body>
+</html>
